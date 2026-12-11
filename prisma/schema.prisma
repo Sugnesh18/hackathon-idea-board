@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  college      String
+  passwordHash String   @default("")
+  bio          String?
+  githubUrl    String?
+  createdAt    DateTime @default(now())
+
+  pitches      Pitch[]
+  applications Application[]
+  upvotes      Upvote[]
+  comments     Comment[]
+
+  @@index([college])
+}
+
+model Pitch {
+  id               String   @id @default(cuid())
+  title            String
+  hackathonName    String
+  track            String // one of TRACKS in constants.ts
+  problemStatement String
+  proposedSolution String
+  techStack        String   @default("") // comma-wrapped lowercase: ",react,node,"
+  demoUrl          String?
+  repoUrl          String?
+  status           String   @default("OPEN") // OPEN | FULL | CLOSED
+  upvoteCount      Int      @default(0) // denormalized; updated only inside transactions
+  commentCount     Int      @default(0) // denormalized
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  roles        RoleSlot[]
+  applications Application[]
+  upvotes      Upvote[]
+  comments     Comment[]
+
+  @@index([createdAt])
+  @@index([upvoteCount])
+  @@index([status])
+  @@index([track])
+  @@index([authorId])
+  @@index([status, createdAt])
+  @@index([status, upvoteCount])
+}
+
+model RoleSlot {
+  id          String   @id @default(cuid())
+  title       String // e.g. "Frontend Dev"
+  description String?
+  totalSlots  Int // 1..10, enforced by Zod
+  filledSlots Int      @default(0) // invariant: 0 <= filledSlots <= totalSlots
+  status      String   @default("OPEN") // OPEN | FULL
+  createdAt   DateTime @default(now())
+
+  pitchId String
+  pitch   Pitch  @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  applications Application[]
+
+  @@index([pitchId])
+  @@index([status])
+}
+
+model Application {
+  id           String    @id @default(cuid())
+  message      String // short pitch, 20..500 chars
+  portfolioUrl String // GitHub / portfolio
+  status       String    @default("PENDING") // PENDING | ACCEPTED | REJECTED | WAITLISTED | WITHDRAWN
+  createdAt    DateTime  @default(now())
+  decidedAt    DateTime?
+
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleSlotId String
+  roleSlot   RoleSlot @relation(fields: [roleSlotId], references: [id], onDelete: Cascade)
+  pitchId    String // denormalized for fast workspace queries
+  pitch      Pitch    @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleSlotId])
+  @@index([pitchId, status])
+  @@index([roleSlotId, status])
+  @@index([userId])
+}
+
+model Upvote {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pitchId String
+  pitch   Pitch  @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pitchId])
+  @@index([pitchId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  body      String // 1..1000 chars
+  createdAt DateTime @default(now())
+
+  pitchId  String
+  pitch    Pitch   @relation(fields: [pitchId], references: [id], onDelete: Cascade)
+  authorId String
+  author   User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId String? // one-level Q&A reply threading
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("CommentReplies")
+
+  @@index([pitchId, createdAt])
+  @@index([parentId])
+}

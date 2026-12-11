@@ -1,0 +1,17 @@
+import { defineConfig } from 'vitest/config';
+import path from 'node:path';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
+  test: {
+    environment: 'node',
+    globalSetup: './tests/global-setup.ts',
+    env: {
+      DATABASE_URL: 'file:./test.db?connection_limit=1&socket_timeout=10',
+    },
+  },
+});
